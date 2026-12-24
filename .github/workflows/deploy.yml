@@ -1,0 +1,116 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        required: true
+        type: choice
+        options: [dev, staging, prod]
+        default: dev
+
+# Least-privilege default; deployment jobs add id-token: write for OIDC.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.meta.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Emit build metadata
+        id: meta
+        run: |
+          short_sha="${GITHUB_SHA::8}"
+          echo "sha=${short_sha}" >> "$GITHUB_OUTPUT"
+          echo "Build ${short_sha}" > build-info.txt
+
+      - name: Upload build artefact
+        uses: actions/upload-artifact@6f51ac03b9356f520e9adb1b1b7802705f340c2b # v4.5.0
+        with:
+          name: build-${{ steps.meta.outputs.sha }}
+          path: build-info.txt
+          retention-days: 1
+
+  deploy-dev:
+    name: Deploy → dev
+    needs: build
+    runs-on: ubuntu-24.04
+    # dev has no required reviewers; concurrency cancels stale runs.
+    concurrency:
+      group: deploy-dev
+      cancel-in-progress: true
+    environment:
+      name: dev
+      url: https://dev.example.internal
+    permissions:
+      contents: read
+      id-token: write  # OIDC cloud auth
+    steps:
+      - name: Download artefact
+        uses: actions/download-artifact@fa0a91b85d4f404e444306234a2a425516a7cfe0 # v4.1.8
+        with:
+          name: build-${{ needs.build.outputs.sha }}
+
+      - name: Deploy to dev
+        env:
+          SHA: ${{ needs.build.outputs.sha }}
+        run: echo "Deploying ${SHA} to dev"
+
+  deploy-staging:
+    name: Deploy → staging
+    needs: [build, deploy-dev]
+    runs-on: ubuntu-24.04
+    # staging requires a human reviewer — configured in the GitHub environment settings.
+    # Concurrency does NOT cancel in-progress staging deployments (a reviewer approved it).
+    concurrency:
+      group: deploy-staging-${{ github.run_id }}
+      cancel-in-progress: false
+    environment:
+      name: staging
+      url: https://staging.example.internal
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download artefact
+        uses: actions/download-artifact@fa0a91b85d4f404e444306234a2a425516a7cfe0 # v4.1.8
+        with:
+          name: build-${{ needs.build.outputs.sha }}
+
+      - name: Deploy to staging
+        env:
+          SHA: ${{ needs.build.outputs.sha }}
+        run: echo "Deploying ${SHA} to staging"
+
+  deploy-prod:
+    name: Deploy → prod
+    needs: [build, deploy-staging]
+    runs-on: ubuntu-24.04
+    # prod requires a reviewer and a wait timer — configured in GitHub environment settings.
+    concurrency:
+      group: deploy-prod-${{ github.run_id }}
+      cancel-in-progress: false
+    environment:
+      name: prod
+      url: https://prod.example.com
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download artefact
+        uses: actions/download-artifact@fa0a91b85d4f404e444306234a2a425516a7cfe0 # v4.1.8
+        with:
+          name: build-${{ needs.build.outputs.sha }}
+
+      - name: Deploy to prod
+        env:
+          SHA: ${{ needs.build.outputs.sha }}
+        run: echo "Deploying ${SHA} to prod"

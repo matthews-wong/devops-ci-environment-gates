@@ -21,7 +21,7 @@ jobs:
       - name: Install actionlint
         run: |
           version="1.7.4"
-          sha256="17aa14b9c3b6e7e19ec92e73d86de2e9af5d21e6de8ddbc8a82edf19843f5ec7"
+          sha256="fc0a6886bbb9a23a39eeec4b176193cadb54ddbe77cdbb19b637933919545395"
           mkdir -p "$HOME/.local/bin"
           curl -fsSL \
             "https://github.com/rhysd/actionlint/releases/download/v${version}/actionlint_${version}_linux_amd64.tar.gz" \

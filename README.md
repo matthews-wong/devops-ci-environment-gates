@@ -18,6 +18,9 @@ pipeline so code flows through dev → staging → prod only when it should.
   OIDC-based cloud auth (no stored secrets).
 - **SHA-pinned third-party actions** — all `uses:` lines reference a full
   commit SHA with the human-readable version in a comment.
+- **Rollback workflow** — a manual `workflow_dispatch` that redeploys a
+  previous SHA through the same environment gates, so a rollback cannot skip
+  a reviewer that a forward deploy would require.
 
 ## Repository layout
 
@@ -26,7 +29,9 @@ pipeline so code flows through dev → staging → prod only when it should.
   workflows/
     deploy.yml          # build + promote through dev/staging/prod
     pr-checks.yml       # lint and test on every pull request
+    rollback.yml        # manual rollback to any SHA, same gates apply
   CODEOWNERS            # protect workflow files
+  dependabot.yml        # weekly updates for pinned action SHAs
 docs/
   environments.md       # how to configure GitHub environment settings
 scripts/
